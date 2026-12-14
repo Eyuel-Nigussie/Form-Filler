@@ -1,0 +1,13 @@
+{
+  "name": "form-filler",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Trusted vault + smart autofill for visa & government forms (and beyond).",
+  "scripts": {
+    "dev": "pnpm --filter @form-filler/web dev",
+    "build": "pnpm --filter @form-filler/web build",
+    "start": "pnpm --filter @form-filler/web start",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "packageManager": "pnpm@11.5.2"
+}
