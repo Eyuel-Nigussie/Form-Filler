@@ -32,16 +32,35 @@ cp .env.example apps/web/.env.local
 
 Without a key, extraction uses the built-in heuristic (regex + alias matching).
 
+## Browser extension (the autofill)
+
+Scans any form, maps fields to your active profile, previews, and fills with native
+events (so React/Vue forms register them). **Never auto-submits.**
+
+```bash
+pnpm --filter @form-filler/extension build
+# then in Chrome: chrome://extensions → enable Developer mode →
+# "Load unpacked" → select apps/extension/.output/chrome-mv3
+```
+
+Or run it live-reloading: `pnpm --filter @form-filler/extension dev`.
+
+**How it gets your data:** open the dashboard (`pnpm dev`) once with the extension
+installed — a content script mirrors your active profile into the extension. Then on any
+form page, click the extension → "Scan & fill this page" → review the preview → Fill.
+(This local bridge is replaced by Supabase sync later.)
+
 ## Structure
 
 ```
-packages/core     Shared types, the visa Mode schema, extraction engine
+packages/core     Shared types, visa Mode schema, extraction engine, field matcher
 apps/web          Next.js dashboard — vault, Drop Zone, extract API route
-apps/extension    (next) WXT browser extension — DOM scanner + fill
+apps/extension    WXT browser extension — DOM scanner, matcher, preview-fill
 ```
 
 ## What's next (per REQUIREMENTS §10)
 
-- Weekend 2: WXT browser extension — scan form fields, map to profile, preview-before-fill.
-- Weekend 3: Supabase sync + auth, PDF/photo ingestion, sensitive-field encryption.
-- Weekend 4: Agency mode — shared workspaces, applicant intake links, audit log.
+- Supabase sync + auth (replace the local bridge), PDF/photo ingestion, sensitive-field
+  encryption.
+- Agency mode — shared workspaces, applicant intake links, audit log.
+- Field-mapping memory — remember per-domain corrections (the data moat, §3 P1.6).

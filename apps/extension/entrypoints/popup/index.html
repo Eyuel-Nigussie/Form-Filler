@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Form Filler</title>
+    <style>
+      :root { color-scheme: dark; }
+      body {
+        width: 280px; margin: 0; padding: 14px;
+        background: #0b0f17; color: #e6ecf5;
+        font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+      }
+      h1 { font-size: 15px; margin: 0 0 2px; }
+      .sub { font-size: 11px; color: #8a98ad; margin-bottom: 12px; }
+      .profile {
+        background: #121826; border: 1px solid #1f2a3d; border-radius: 10px;
+        padding: 10px; margin-bottom: 12px; font-size: 13px;
+      }
+      .profile .name { font-weight: 600; }
+      .profile .meta { font-size: 11px; color: #8a98ad; margin-top: 2px; }
+      button {
+        width: 100%; border: 0; border-radius: 8px; padding: 10px;
+        font-weight: 700; font-size: 13px; cursor: pointer; margin-bottom: 8px;
+      }
+      .primary { background: #5b9dff; color: #06142e; }
+      .ghost { background: transparent; color: #8a98ad; border: 1px solid #1f2a3d; }
+      .foot { font-size: 10px; color: #8a98ad; text-align: center; margin-top: 4px; }
+    </style>
+  </head>
+  <body>
+    <h1>Form Filler</h1>
+    <div class="sub">Visa &amp; Government forms</div>
+    <div id="profile" class="profile">
+      <div class="name">No profile synced</div>
+      <div class="meta">Open the dashboard once to sync.</div>
+    </div>
+    <button id="fill" class="primary">Scan &amp; fill this page</button>
+    <button id="dash" class="ghost">Open dashboard</button>
+    <div class="foot">Never auto-submits. You always review &amp; submit.</div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
