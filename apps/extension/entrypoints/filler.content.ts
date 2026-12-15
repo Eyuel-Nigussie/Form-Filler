@@ -5,9 +5,15 @@
 // It never clicks submit.
 import { defineContentScript } from "#imports";
 import { browser } from "#imports";
-import { getMode, matchField, type DomFieldInfo, type FieldDef, type Profile } from "@form-filler/core";
-
-type Fillable = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+import {
+  describeField,
+  getMode,
+  isFillableType,
+  matchField,
+  type FieldDef,
+  type Fillable,
+  type Profile,
+} from "@form-filler/core";
 
 interface Candidate {
   el: Fillable;
@@ -20,7 +26,6 @@ interface Candidate {
 }
 
 const VISA_FIELDS = getMode("visa").fields;
-const SKIP_TYPES = new Set(["hidden", "submit", "button", "image", "file", "password", "checkbox", "radio", "reset"]);
 
 export default defineContentScript({
   matches: ["<all_urls>"],
@@ -56,11 +61,10 @@ function scanPage(profile: Profile): Candidate[] {
   const usedKeys = new Set<string>();
 
   for (const el of els) {
-    if (el instanceof HTMLInputElement && SKIP_TYPES.has(el.type)) continue;
-    if (el.disabled || (el as HTMLInputElement).readOnly) continue;
+    if (!isFillableType(el)) continue;
     if (!isVisible(el)) continue;
 
-    const info = describe(el);
+    const info = describeField(el, document);
     const match = matchField(info, VISA_FIELDS);
     if (!match) continue;
 
@@ -81,47 +85,6 @@ function scanPage(profile: Profile): Candidate[] {
     });
   }
   return out;
-}
-
-// ---- Field description (label discovery) -------------------------------------------
-
-function describe(el: Fillable): DomFieldInfo {
-  return {
-    label: labelFor(el),
-    placeholder: (el as HTMLInputElement).placeholder || undefined,
-    name: el.getAttribute("name") || undefined,
-    id: el.id || undefined,
-    ariaLabel: el.getAttribute("aria-label") || undefined,
-    autocomplete: el.getAttribute("autocomplete") || undefined,
-    type: (el as HTMLInputElement).type || el.tagName.toLowerCase(),
-  };
-}
-
-function labelFor(el: Fillable): string {
-  // 1) <label for="id">
-  if (el.id) {
-    const byFor = document.querySelector<HTMLLabelElement>(`label[for="${cssEscape(el.id)}"]`);
-    if (byFor?.textContent) return clean(byFor.textContent);
-  }
-  // 2) wrapping <label>
-  const wrap = el.closest("label");
-  if (wrap?.textContent) return clean(wrap.textContent);
-  // 3) aria-labelledby
-  const labelledby = el.getAttribute("aria-labelledby");
-  if (labelledby) {
-    const text = labelledby
-      .split(/\s+/)
-      .map((id) => document.getElementById(id)?.textContent ?? "")
-      .join(" ");
-    if (text.trim()) return clean(text);
-  }
-  // 4) nearest preceding label-ish text in the same container
-  const prev = el.previousElementSibling;
-  if (prev && /label|span|div|p/i.test(prev.tagName) && prev.textContent) {
-    const t = clean(prev.textContent);
-    if (t.length <= 60) return t;
-  }
-  return "";
 }
 
 // ---- Filling with native events ----------------------------------------------------
@@ -270,14 +233,6 @@ function isVisible(el: Element): boolean {
   if (r.length === 0) return false;
   const style = getComputedStyle(el);
   return style.visibility !== "hidden" && style.display !== "none";
-}
-
-function clean(s: string): string {
-  return s.replace(/\s+/g, " ").replace(/\*$/, "").trim();
-}
-
-function cssEscape(s: string): string {
-  return (window.CSS && CSS.escape ? CSS.escape(s) : s.replace(/"/g, '\\"'));
 }
 
 function el(

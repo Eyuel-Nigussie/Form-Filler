@@ -13,6 +13,7 @@ import {
 import { ProfileSwitcher } from "@/components/ProfileSwitcher";
 import { DropZone } from "@/components/DropZone";
 import { Vault } from "@/components/Vault";
+import { demoProfiles } from "@/lib/seed";
 
 const MODE = getMode("visa");
 
@@ -86,6 +87,15 @@ export default function Home() {
     setActiveId(id);
   }
 
+  function handleLoadDemo() {
+    const demo = demoProfiles();
+    // Keep any existing profiles; append the demo family.
+    const next = [...profiles, ...demo];
+    persist(next);
+    setActive(demo[0]!.id);
+    setActiveId(demo[0]!.id);
+  }
+
   if (!ready || !profile) {
     return <main className="p-8 text-sm" style={{ color: "var(--muted)" }}>Loading…</main>;
   }
@@ -102,13 +112,29 @@ export default function Home() {
           </div>
           <CompletenessRing pct={completeness} />
         </div>
-        <div className="mt-4">
+        <div className="mt-4 flex flex-wrap items-center gap-3">
           <ProfileSwitcher
             profiles={profiles}
             activeId={activeId}
             onSelect={handleSelect}
             onCreate={handleCreate}
           />
+          <button
+            onClick={handleLoadDemo}
+            className="rounded-full border border-dashed px-3 py-1.5 text-xs"
+            style={{ color: "var(--accent-2)" }}
+            title="Add a sample family (Sarah + James + Mia) with shared trip data"
+          >
+            ✨ Load demo family
+          </button>
+          <a
+            href="/test-form"
+            className="rounded-full border border-dashed px-3 py-1.5 text-xs"
+            style={{ color: "var(--muted)" }}
+            title="A sample visa form to test the browser extension"
+          >
+            🧪 Test form
+          </a>
         </div>
       </header>
 

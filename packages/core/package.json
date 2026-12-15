@@ -9,9 +9,12 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --no-warnings test/dom.test.ts"
   },
   "devDependencies": {
+    "jsdom": "^25.0.1",
+    "@types/jsdom": "^21.1.7",
     "typescript": "^5.7.2"
   }
 }
