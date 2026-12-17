@@ -10,7 +10,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --no-warnings test/dom.test.ts"
+    "test": "node --experimental-strip-types --no-warnings test/dom.test.ts && node --experimental-strip-types --no-warnings test/mapmemory.test.ts"
   },
   "devDependencies": {
     "jsdom": "^25.0.1",

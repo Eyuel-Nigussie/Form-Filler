@@ -37,6 +37,11 @@ Without a key, extraction uses the built-in heuristic (regex + alias matching).
 Scans any form, maps fields to your active profile, previews, and fills with native
 events (so React/Vue forms register them). **Never auto-submits.**
 
+**Learns from your corrections** — if a field maps to the wrong thing (or shouldn't be
+filled at all), hit "Wrong field? Fix" in the preview and pick the right one. The correction
+is remembered per-site, so next time that form fills correctly with no fuss. This per-domain
+mapping memory is the data moat (REQUIREMENTS §3 P1.6) — it compounds the more forms you fill.
+
 ```bash
 pnpm --filter @form-filler/extension build
 # then in Chrome: chrome://extensions → enable Developer mode →
@@ -63,4 +68,5 @@ apps/extension    WXT browser extension — DOM scanner, matcher, preview-fill
 - Supabase sync + auth (replace the local bridge), PDF/photo ingestion, sensitive-field
   encryption.
 - Agency mode — shared workspaces, applicant intake links, audit log.
-- Field-mapping memory — remember per-domain corrections (the data moat, §3 P1.6).
+- Sync the (currently local) field-mapping memory to Supabase so corrections are shared
+  across devices and — eventually, anonymized — across users. Local learning already works.

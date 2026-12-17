@@ -9,23 +9,45 @@ import {
   describeField,
   getMode,
   isFillableType,
-  matchField,
+  matchWithMemory,
+  MappingMemory,
+  type DomFieldInfo,
   type FieldDef,
   type Fillable,
+  type MappingStore,
   type Profile,
 } from "@form-filler/core";
 
 interface Candidate {
   el: Fillable;
+  /** The field's DOM signals — needed to teach/correct the mapping memory. */
+  info: DomFieldInfo;
   def: FieldDef;
   key: string;
   label: string;
   value: string;
   confidence: number;
   reviewAlways: boolean;
+  /** This mapping came from a remembered user correction, not the heuristic. */
+  fromMemory: boolean;
 }
 
 const VISA_FIELDS = getMode("visa").fields;
+const MEMORY_KEY = "mappingMemory";
+
+/** The site we're on — mapping memory is scoped per domain. */
+function currentDomain(): string {
+  return location.hostname || location.origin;
+}
+
+async function loadMemory(): Promise<MappingMemory> {
+  const stored = (await browser.storage.local.get(MEMORY_KEY)) as { mappingMemory?: MappingStore };
+  return MappingMemory.fromJSON(stored.mappingMemory);
+}
+
+async function saveMemory(memory: MappingMemory): Promise<void> {
+  await browser.storage.local.set({ [MEMORY_KEY]: memory.toJSON() });
+}
 
 export default defineContentScript({
   matches: ["<all_urls>"],
@@ -45,15 +67,17 @@ async function scanAndPreview() {
     return;
   }
 
-  const candidates = scanPage(profile);
+  const memory = await loadMemory();
+  const candidates = scanPage(profile, memory);
   if (candidates.length === 0) {
     toast("No fillable fields matched this profile on this page.");
     return;
   }
-  renderPanel(candidates);
+  renderPanel(candidates, profile, memory);
 }
 
-function scanPage(profile: Profile): Candidate[] {
+function scanPage(profile: Profile, memory: MappingMemory): Candidate[] {
+  const domain = currentDomain();
   const els = Array.from(
     document.querySelectorAll<Fillable>("input, textarea, select"),
   );
@@ -65,7 +89,7 @@ function scanPage(profile: Profile): Candidate[] {
     if (!isVisible(el)) continue;
 
     const info = describeField(el, document);
-    const match = matchField(info, VISA_FIELDS);
+    const match = matchWithMemory(info, VISA_FIELDS, memory, domain);
     if (!match) continue;
 
     const field = profile.fields[match.key];
@@ -76,12 +100,14 @@ function scanPage(profile: Profile): Candidate[] {
     const def = VISA_FIELDS.find((f) => f.key === match.key)!;
     out.push({
       el,
+      info,
       def,
       key: match.key,
       label: info.label || def.label,
       value: field.value,
       confidence: match.confidence,
       reviewAlways: !!def.reviewAlways,
+      fromMemory: match.via.startsWith("memory"),
     });
   }
   return out;
@@ -125,7 +151,8 @@ function dispatch(el: Fillable) {
 
 const PANEL_ID = "form-filler-panel";
 
-function renderPanel(candidates: Candidate[]) {
+function renderPanel(candidates: Candidate[], profile: Profile, memory: MappingMemory) {
+  const domain = currentDomain();
   document.getElementById(PANEL_ID)?.remove();
 
   const panel = el("div", {
@@ -157,9 +184,12 @@ function renderPanel(candidates: Candidate[]) {
 
   const checks: Array<{ c: Candidate; input: HTMLInputElement }> = [];
   for (const c of candidates) {
-    const row = el("label", {
-      style: `display:flex; gap:8px; align-items:flex-start; padding:7px; border:1px solid #1f2a3d;
-        border-radius:8px; margin-bottom:6px; background:#0f1420; cursor:pointer;`,
+    const row = el("div", {
+      style: `padding:7px; border:1px solid #1f2a3d; border-radius:8px; margin-bottom:6px; background:#0f1420;`,
+    });
+
+    const main = el("label", {
+      style: "display:flex; gap:8px; align-items:flex-start; cursor:pointer;",
     });
     const cb = el("input") as HTMLInputElement;
     cb.type = "checkbox";
@@ -168,20 +198,81 @@ function renderPanel(candidates: Candidate[]) {
     checks.push({ c, input: cb });
 
     const body = el("div", { style: "flex:1; min-width:0;" });
-    const top = el("div", { style: "display:flex; justify-content:space-between; gap:6px;" });
+    const top = el("div", { style: "display:flex; justify-content:space-between; gap:6px; align-items:center;" });
     top.appendChild(el("div", { style: "font-size:12px; color:#8a98ad;", text: c.label }));
-    top.appendChild(confidenceBadge(c.confidence));
+    top.appendChild(c.fromMemory ? learnedBadge() : confidenceBadge(c.confidence));
     body.appendChild(top);
-    body.appendChild(
-      el("div", {
-        style: "font-size:13px; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;",
-        text: c.reviewAlways ? `⚠ ${c.value}` : c.value,
-      }),
-    );
-    row.appendChild(cb);
-    row.appendChild(body);
-    row.addEventListener("mouseenter", () => outline(c.el, true));
-    row.addEventListener("mouseleave", () => outline(c.el, false));
+    const valueEl = el("div", {
+      style: "font-size:13px; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;",
+      text: c.reviewAlways ? `⚠ ${c.value}` : c.value,
+    });
+    body.appendChild(valueEl);
+    const mappedEl = el("div", {
+      style: "font-size:10px; color:#5a6b85; margin-top:2px;",
+      text: `→ ${c.def.label}`,
+    });
+    body.appendChild(mappedEl);
+    main.appendChild(cb);
+    main.appendChild(body);
+    row.appendChild(main);
+
+    // --- Correction control (teaches the mapping memory) ---------------------------
+    const fixBar = el("div", { style: "margin-top:6px; display:none;" });
+    const select = buildFieldSelect(c.key) as HTMLSelectElement;
+    select.style.cssText =
+      "width:100%; font-size:12px; background:#0b101b; color:#e6ecf5; border:1px solid #1f2a3d; border-radius:6px; padding:4px;";
+    fixBar.appendChild(select);
+    row.appendChild(fixBar);
+
+    const fixLink = el("button", {
+      text: "Wrong field? Fix ▾",
+      style: "all:unset; cursor:pointer; font-size:10px; color:#5b9dff; margin-top:4px; display:inline-block;",
+    });
+    fixLink.addEventListener("click", () => {
+      fixBar.style.display = fixBar.style.display === "none" ? "block" : "none";
+    });
+    row.appendChild(fixLink);
+
+    select.addEventListener("change", () => {
+      const newKey = select.value || null; // "" option = suppress
+      memory.remember(domain, c.info, newKey);
+      void saveMemory(memory);
+
+      if (newKey === null) {
+        cb.checked = false;
+        cb.disabled = true;
+        valueEl.style.textDecoration = "line-through";
+        valueEl.style.color = "#5a6b85";
+        mappedEl.textContent = "→ won't fill (remembered)";
+        top.replaceChild(learnedBadge(), top.lastChild!);
+        fixBar.style.display = "none";
+        return;
+      }
+      const def = VISA_FIELDS.find((f) => f.key === newKey)!;
+      const stored = profile.fields[newKey]?.value?.trim() ?? "";
+      c.key = newKey;
+      c.def = def;
+      c.reviewAlways = !!def.reviewAlways;
+      c.value = stored;
+      mappedEl.textContent = `→ ${def.label}`;
+      valueEl.style.textDecoration = "";
+      if (stored) {
+        valueEl.style.color = "#e6ecf5";
+        valueEl.textContent = def.reviewAlways ? `⚠ ${stored}` : stored;
+        cb.disabled = false;
+        cb.checked = !def.reviewAlways;
+      } else {
+        valueEl.style.color = "#5a6b85";
+        valueEl.textContent = "(no value stored for this field)";
+        cb.disabled = true;
+        cb.checked = false;
+      }
+      top.replaceChild(learnedBadge(), top.lastChild!);
+      fixBar.style.display = "none";
+    });
+
+    main.addEventListener("mouseenter", () => outline(c.el, true));
+    main.addEventListener("mouseleave", () => outline(c.el, false));
     panel.appendChild(row);
   }
 
@@ -215,6 +306,43 @@ function confidenceBadge(v: number): HTMLElement {
     text: `${pct}%`,
     style: `font-size:10px; color:${color}; border:1px solid ${color}; border-radius:4px; padding:0 4px; height:fit-content;`,
   });
+}
+
+/** Shown when a mapping came from (or was just taught to) the memory — a learned correction. */
+function learnedBadge(): HTMLElement {
+  return el("span", {
+    text: "✓ learned",
+    style: `font-size:10px; color:#3bd0a0; border:1px solid #3bd0a0; border-radius:4px; padding:0 4px; height:fit-content;`,
+  });
+}
+
+/** A <select> of every schema field (grouped), plus a "don't fill" option. */
+function buildFieldSelect(selectedKey: string): HTMLSelectElement {
+  const sel = document.createElement("select");
+  const none = document.createElement("option");
+  none.value = "";
+  none.textContent = "— Don't fill this field —";
+  sel.appendChild(none);
+
+  const byGroup = new Map<string, FieldDef[]>();
+  for (const f of VISA_FIELDS) {
+    const g = byGroup.get(f.group) ?? [];
+    g.push(f);
+    byGroup.set(f.group, g);
+  }
+  for (const [group, defs] of byGroup) {
+    const og = document.createElement("optgroup");
+    og.label = group;
+    for (const f of defs) {
+      const o = document.createElement("option");
+      o.value = f.key;
+      o.textContent = f.label;
+      if (f.key === selectedKey) o.selected = true;
+      og.appendChild(o);
+    }
+    sel.appendChild(og);
+  }
+  return sel;
 }
 
 function outline(el: Fillable, on: boolean) {

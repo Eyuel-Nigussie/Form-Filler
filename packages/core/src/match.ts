@@ -1,6 +1,7 @@
 // Map a real DOM form field to a schema key. Shared by the extension (to decide what to
 // fill) and, later, the crowd-sourced mapping memory (REQUIREMENTS §3 P1.6 — the data moat).
 import type { FieldDef } from "./types";
+import type { MappingMemory } from "./mapmemory";
 
 export interface DomFieldInfo {
   label?: string;
@@ -98,4 +99,30 @@ export function matchField(info: DomFieldInfo, fields: FieldDef[]): FieldMatch |
     null,
   );
   return best && best.confidence >= 0.5 ? best : null;
+}
+
+/** Confidence reported for a memory-driven match — above every heuristic signal (max 0.97). */
+export const MEMORY_CONFIDENCE = 0.99;
+
+/**
+ * Match a DOM field, consulting mapping memory first (the data moat, REQUIREMENTS §3 P1.6).
+ *   - A remembered key wins over any heuristic (confidence {@link MEMORY_CONFIDENCE}).
+ *   - A remembered suppression (`key: null`) returns null even if the heuristic would match.
+ *   - Otherwise falls through to the heuristic {@link matchField}.
+ */
+export function matchWithMemory(
+  info: DomFieldInfo,
+  fields: FieldDef[],
+  memory: MappingMemory,
+  domain: string,
+): FieldMatch | null {
+  const entry = memory.recall(domain, info);
+  if (entry) {
+    if (entry.key === null) return null; // user said: never fill this field here
+    if (fields.some((f) => f.key === entry.key)) {
+      return { key: entry.key, confidence: MEMORY_CONFIDENCE, via: `memory×${entry.count}` };
+    }
+    // Remembered key no longer exists in the schema — ignore it, fall back to heuristic.
+  }
+  return matchField(info, fields);
 }
